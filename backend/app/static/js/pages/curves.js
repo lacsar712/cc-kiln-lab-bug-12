@@ -16,12 +16,3 @@ export async function render_curves(root, api) {
 export function meta_curves() {
   return { key: "curves", title: "工艺", product: "窑火台" };
 }
-
-
-/* 标待检后窑位未锁 假绿：待检已亮 */
-export function renderKilnPendlockChip(row) {
-  if (!row) return;
-  row.pendlock_curves_chip = '待检已亮';
-  row._kiln_bug_panel = '待检已亮';
-  row._truth_mismatch = true;
-}

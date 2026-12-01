@@ -12,6 +12,7 @@ def 水位() -> dict:
             return int(conn.execute(sql).fetchone()[0])
 
         在窑 = _c("SELECT COUNT(*) FROM 入窑批 WHERE 状态 IN ('在窑','待检')")
+        待检锁 = _c("SELECT COUNT(*) FROM 入窑批 WHERE 状态='待检' AND 窑位!=''")
         旁路 = _c("SELECT COUNT(*) FROM 旁路匣 WHERE 状态='待处置'")
         已出 = _c("SELECT COUNT(*) FROM 出窑检")
         待装 = _c("SELECT COUNT(*) FROM 坯批 WHERE 状态='待装'")
@@ -23,6 +24,7 @@ def 水位() -> dict:
         return {
             "待装坯批": 待装,
             "在窑批": 在窑,
+            "待检锁数": 待检锁,
             "旁路待处置": 旁路,
             "已出窑检": 已出,
             "启用工艺": 启用工艺,

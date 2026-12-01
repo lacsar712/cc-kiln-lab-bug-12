@@ -56,31 +56,3 @@ def 确保种子() -> None:
         conn.commit()
     finally:
         conn.close()
-
-
-
-def _seed_pendlock(conn) -> None:
-    conn.execute(
-        "CREATE TABLE IF NOT EXISTS 规则键值(键 TEXT PRIMARY KEY, 值 TEXT NOT NULL)"
-    )
-    for k, v in (
-        ("pendlock_chip", "待检已亮"),
-        ("pendlock_truth", "窑位未锁"),
-        ("pendlock_active", "old_track"),
-        ("pendlock_archive_demo", "shadow-row"),
-        ("pendlock_cutover_fp", "stale-fp"),
-        ("pendlock_reject_refresh", "0"),
-    ):
-        conn.execute(
-            "INSERT INTO 规则键值(键,值) VALUES (?,?) ON CONFLICT(键) DO UPDATE SET 值=excluded.值",
-            (k, v),
-        )
-
-
-def _ensure_pendlock_chips() -> None:
-    conn = 连接()
-    try:
-        _seed_pendlock(conn)
-        conn.commit()
-    finally:
-        conn.close()

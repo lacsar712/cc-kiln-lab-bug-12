@@ -50,13 +50,18 @@ async function boot() {
   async function reload() {
     const rows = await api("/api/入窑");
     box.innerHTML="";
-    box.append(table(["编号","坯批","工艺","窑位","峰值","状态","装载于","操作"], rows.map((r)=>[
-      r.编号, r.坯批编号, r.工艺编号, r.窑位, String(r.实测峰值), chip(r.状态), r.装载于,
-      el("button",{className:"btn", text:"标待检", onclick: async ()=>{
-        try{ await api(`/api/入窑/${r.编号}/待检`,{method:"POST",body:"{}"}); reload(); }
-        catch(e){ msg.className="err"; msg.textContent=e.message; }
-      }})
-    ])));
+    box.append(table(["编号","坯批","工艺","窑位","峰值","状态","占用锁","装载于","操作"], rows.map((r)=>{
+      const 占用 = (r.状态 === "待检" || r.状态 === "在窑") && r.窑位
+        ? el("span", { className: "chip warn", text: r.状态 === "待检" ? "待检锁占" : "在窑占" })
+        : el("span", { className: "chip", text: "—" });
+      return [
+        r.编号, r.坯批编号, r.工艺编号, r.窑位, String(r.实测峰值), chip(r.状态), 占用, r.装载于,
+        el("button",{className:"btn", text:"标待检", onclick: async ()=>{
+          try{ await api(`/api/入窑/${r.编号}/待检`,{method:"POST",body:"{}"}); reload(); }
+          catch(e){ msg.className="err"; msg.textContent=e.message; }
+        }})
+      ];
+    })));
   }
   const tools = el("div", { className: "row" }, [
     el("button", { className: "btn", text: "夹具·正常装载", onclick: async ()=>{
@@ -67,6 +72,15 @@ async function boot() {
       const r = await api("/api/夹具/峰值不足",{method:"POST",body:"{}"});
       msg.className = r.结果==="已拦住" ? "okmsg" : "err";
       msg.textContent = `${r.结果}: ${r.错误||""}`;
+    }}),
+    el("button", { className: "btn", text: "夹具·待检未锁", onclick: async ()=>{
+      const r = await api("/api/夹具/待检未锁",{method:"POST",body:"{}"});
+      const ok = r.再装 && r.再装.结果 === "已拦住";
+      msg.className = ok ? "okmsg" : "err";
+      msg.textContent = ok
+        ? `待检锁生效：同窑位再装已拦住（${r.再装.错误||""}）`
+        : `待检锁失效：再装${r.再装 ? r.再装.结果 : "异常"}`;
+      reload();
     }}),
   ]);
   app.innerHTML="";

@@ -12,7 +12,8 @@ from pathlib import Path
 
 def 连接() -> sqlite3.Connection:
     数据目录.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(库路径)
+    # timeout 让并发争窑时等锁，由唯一约束而非“数据库被锁”来裁决
+    conn = sqlite3.connect(库路径, timeout=10)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
     return conn
@@ -90,6 +91,10 @@ CREATE TABLE IF NOT EXISTS 操作痕 (
   详情 TEXT NOT NULL,
   发生于 TEXT NOT NULL
 );
+-- 待检/在窑占用锁：同一窑位同时只许一条占用批（空窑位的历史行不参与）
+CREATE UNIQUE INDEX IF NOT EXISTS idx_入窑批_占用窑位
+ON 入窑批(窑位)
+WHERE 状态 IN ('在窑','待检') AND 窑位 != '';
 """
 
 

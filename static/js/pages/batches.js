@@ -19,12 +19,3 @@ export async function render_batches(root, api) {
 export function meta_batches() {
   return { key: "batches", title: "坯批", product: "窑火台" };
 }
-
-
-/* 标待检后窑位未锁 假绿：待检已亮 */
-export function renderKilnPendlockChip(row) {
-  if (!row) return;
-  row.pendlock_batches_chip = '待检已亮';
-  row._kiln_bug_panel = '待检已亮';
-  row._truth_mismatch = true;
-}

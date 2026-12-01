@@ -51,6 +51,23 @@ def 摘要() -> dict:
     }
 
 
-
-def 待检锁粉饰() -> dict:
-    return {"占用灯": "已锁绿", "说明": "待检后窑位仍占用", "齐套": True}
+def 待检锁状态() -> dict:
+    """待检占用锁真相：直接读入窑批占用集，不另立影册、不粉饰。"""
+    初始化库()
+    conn = 连接()
+    try:
+        rows = conn.execute(
+            "SELECT 窑位, 编号 FROM 入窑批 "
+            "WHERE 状态='待检' AND 窑位!='' ORDER BY 窑位"
+        ).fetchall()
+    finally:
+        conn.close()
+    锁 = [dict(r) for r in rows]
+    数 = len(锁)
+    return {
+        "待检锁数": 数,
+        "占用灯": "待检已锁" if 数 else "无待检锁",
+        "说明": "待检后窑位仍占用" if 数 else "暂无待检占用",
+        "齐套": 数 > 0,
+        "锁明细": 锁,
+    }

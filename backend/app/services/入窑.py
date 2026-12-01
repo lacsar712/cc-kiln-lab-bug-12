@@ -1,6 +1,7 @@
 """入窑装载：坯批+工艺→窑位批，含窑位互斥与峰值门槛。"""
 from __future__ import annotations
 
+import sqlite3
 from datetime import datetime
 
 from app.db import 连接, 初始化库
@@ -64,11 +65,15 @@ def 装载(payload: dict) -> dict:
             if 占:
                 raise ValueError(f"窑位 {窑位} 已被 {占['编号']} 占用")
         现在 = datetime.now().isoformat(timespec="seconds")
-        conn.execute(
-            "INSERT INTO 入窑批(编号,坯批编号,工艺编号,窑位,装载于,状态,实测峰值,备注) "
-            "VALUES (?,?,?,?,?,?,?,?)",
-            (编号, 坯批编号, 工艺编号, 窑位, 现在, "在窑", 实测峰值 or 工["峰值温度"], 备注),
-        )
+        try:
+            conn.execute(
+                "INSERT INTO 入窑批(编号,坯批编号,工艺编号,窑位,装载于,状态,实测峰值,备注) "
+                "VALUES (?,?,?,?,?,?,?,?)",
+                (编号, 坯批编号, 工艺编号, 窑位, 现在, "在窑", 实测峰值 or 工["峰值温度"], 备注),
+            )
+        except sqlite3.IntegrityError:
+            # 并发争窑兜底：应用层检查与插入之间被他路抢先，仍不得双装
+            raise ValueError(f"窑位 {窑位} 已被占用，抢占拒绝") from None
         conn.execute("UPDATE 坯批 SET 状态=? WHERE 编号=?", ("在窑", 坯批编号))
         conn.execute(
             "INSERT INTO 操作痕(动作,对象,详情,发生于) VALUES (?,?,?,?)",
@@ -88,10 +93,15 @@ def 标待检(编号: str) -> dict:
             raise ValueError("入窑批不存在")
         if row["状态"] != "在窑":
             raise ValueError("仅在窑可标待检")
-        # 静默：标待检后清空窑位占用，页仍显示待检绿
+        # 待检即占用锁：只改状态，窑位原样保留，占用集与回态字段同源
+        现在 = datetime.now().isoformat(timespec="seconds")
         conn.execute(
-            "UPDATE 入窑批 SET 状态=?, 窑位=? WHERE 编号=?",
-            ("待检", "", 编号),
+            "UPDATE 入窑批 SET 状态=? WHERE 编号=?",
+            ("待检", 编号),
+        )
+        conn.execute(
+            "INSERT INTO 操作痕(动作,对象,详情,发生于) VALUES (?,?,?,?)",
+            ("标待检", 编号, f"窑位锁保留@{row['窑位']}", 现在),
         )
         conn.commit()
         return 详情(编号) or {}

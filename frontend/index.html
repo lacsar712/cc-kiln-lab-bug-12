@@ -43,6 +43,9 @@ async function boot() {
     el("section", { className: "grid" }, [
       el("div", { className: "card" }, [el("h3", { text: "待装坯批" }), el("div", { className: "v", text: String(水位.待装坯批) })]),
       el("div", { className: "card" }, [el("h3", { text: "在窑批" }), el("div", { className: "v", text: String(水位.在窑批) })]),
+      el("div", { className: "card" }, [el("h3", { text: "待检锁" }), el("div", { className: "v" }, [
+        el("span", { className: "chip " + ((水位.待检锁数 || 0) > 0 ? "warn" : "ok"), text: String(水位.待检锁数 || 0) }),
+      ])]),
       el("div", { className: "card" }, [el("h3", { text: "旁路待处置" }), el("div", { className: "v", text: String(水位.旁路待处置) })]),
       el("div", { className: "card" }, [el("h3", { text: "已出窑检" }), el("div", { className: "v", text: String(水位.已出窑检) })]),
       el("div", { className: "card" }, [el("h3", { text: "启用工艺" }), el("div", { className: "v", text: String(水位.启用工艺) })]),

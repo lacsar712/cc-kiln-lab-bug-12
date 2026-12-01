@@ -1,117 +1,93 @@
-"""标待检后窑位未锁：页灯可绿，快照/双写未贯彻。"""
+"""标待检后窑位占用锁：回态字段与占用锁同源。
+
+现行分册（看板/双写/切流）只读本模块，本模块只从入窑批占用集取真相，
+不再另存会与真实占用打架的 chip/truth 影值——真假值禁同册。
+"""
 from __future__ import annotations
 
 from app.db import 连接
 
 _SLUG = "pendlock"
-_OK = "待检已亮"
+_OK = "待检已锁"
 _BAD = "窑位未锁"
+_ACTIVE = "lock_table"
 
 
-def _boot(conn):
-    conn.execute(
-        "CREATE TABLE IF NOT EXISTS 规则键值(键 TEXT PRIMARY KEY, 值 TEXT NOT NULL)"
-    )
+def _待检锁行(conn):
+    return conn.execute(
+        "SELECT 窑位, 编号 FROM 入窑批 "
+        "WHERE 状态='待检' AND 窑位!='' ORDER BY 窑位"
+    ).fetchall()
 
 
-def _get(conn, k, default=""):
-    _boot(conn)
-    r = conn.execute("SELECT 值 FROM 规则键值 WHERE 键=?", (k,)).fetchone()
-    return r[0] if r else default
-
-
-def _set(conn, k, v):
-    _boot(conn)
-    conn.execute(
-        "INSERT INTO 规则键值(键,值) VALUES (?,?) ON CONFLICT(键) DO UPDATE SET 值=excluded.值",
-        (k, v),
-    )
-
-
-def panel_chip():
+def truth_flag() -> str:
     conn = 连接()
     try:
-        return _get(conn, f"{_SLUG}_chip", _OK)
+        return _OK if _待检锁行(conn) else _BAD
     finally:
         conn.close()
 
 
-def truth_flag():
+def panel_chip() -> str:
+    # 面板与真值同源：有待检锁才亮锁，无锁不绿
+    return _OK if truth_flag() == _OK else "无待检锁"
+
+
+def dashboard() -> dict:
     conn = 连接()
     try:
-        return _get(conn, f"{_SLUG}_truth", _BAD)
+        rows = [dict(r) for r in _待检锁行(conn)]
     finally:
         conn.close()
-
-
-def commit_action(payload=None):
-    payload = payload or {}
-    conn = 连接()
-    try:
-        _set(conn, f"{_SLUG}_chip", _OK)
-        _set(conn, f"{_SLUG}_truth", _BAD)
-        _set(conn, f"{_SLUG}_active", "old_track")
-        _set(conn, f"{_SLUG}_bypass", "1")
-        conn.commit()
-    finally:
-        conn.close()
-    return {"ok": True, "chip": _OK, "truth": _BAD, "title": "标待检后窑位未锁"}
-
-
-def dashboard():
+    有锁 = bool(rows)
+    chip = _OK if 有锁 else "无待检锁"
+    truth = _OK if 有锁 else _BAD
     return {
-        "title": "标待检后窑位未锁",
-        "panel_chip": panel_chip(),
-        "truth": truth_flag(),
-        "active_read": "old_track",
-        "aligned": False,
-        "panel_pack_mismatch": panel_chip() == _OK,
+        "title": "标待检后窑位占用锁",
+        "panel_chip": chip,
+        "truth": truth,
+        "active_read": _ACTIVE,
+        "aligned": True,
+        "panel_pack_mismatch": False,
+        "待检锁数": len(rows),
+        "锁明细": rows,
     }
 
 
-def half_fix_display():
-    commit_action()
-    return {"half_fixed": True, **dashboard()}
+def commit_action(payload=None) -> dict:
+    # 动作只回当下真相，不向任何影表回刷假值
+    d = dashboard()
+    return {"ok": True, "chip": d["panel_chip"], "truth": d["truth"], "title": d["title"]}
 
 
-def archive_rows():
+def half_fix_display() -> dict:
+    # 不存在“只修一半”的粉饰路径：直接给同源看板
+    return {"half_fixed": False, **dashboard()}
+
+
+def archive_rows() -> list[dict]:
+    """匣册联查：待检锁凭证直接取占用集，可单独打开。"""
     conn = 连接()
     try:
-        _boot(conn)
         rows = conn.execute(
-            "SELECT 键,值 FROM 规则键值 WHERE 键 LIKE ?",
-            (f"{_SLUG}_archive_%",),
+            "SELECT 编号 AS 入窑编号, 窑位, 装载于 FROM 入窑批 "
+            "WHERE 状态='待检' AND 窑位!='' ORDER BY 装载于"
         ).fetchall()
-        return [{"键": r[0], "值": r[1]} for r in rows]
+        return [dict(r) for r in rows]
     finally:
         conn.close()
 
 
-def cutover_fp():
-    conn = 连接()
-    try:
-        return _get(conn, f"{_SLUG}_cutover_fp", "stale-fp")
-    finally:
-        conn.close()
+def cutover_fp() -> str:
+    # 切流读锁后占用集，无陈旧误报指纹
+    return "aligned" if truth_flag() == _OK else "no-lock"
 
 
-def reject_refresh():
-    conn = 连接()
-    try:
-        return _get(conn, f"{_SLUG}_reject_refresh", "0") == "1"
-    finally:
-        conn.close()
+def reject_refresh() -> bool:
+    return False
 
 
 def reconcile_lane(note: str = "") -> dict:
-    conn = 连接()
-    try:
-        _set(conn, f"{_SLUG}_lane_note", note[:120])
-        _set(conn, f"{_SLUG}_cutover_fp", "stale-fp")
-        _set(conn, f"{_SLUG}_reject_refresh", "0")
-        conn.commit()
-    finally:
-        conn.close()
     snap = dashboard()
     snap["archive"] = archive_rows()
     snap["reject_refresh"] = reject_refresh()
@@ -120,11 +96,6 @@ def reconcile_lane(note: str = "") -> dict:
     return snap
 
 
-def paint_panel_only():
-    conn = 连接()
-    try:
-        _set(conn, f"{_SLUG}_chip", _OK)
-        conn.commit()
-    finally:
-        conn.close()
-    return {"panel_only": True, **dashboard()}
+def paint_panel_only() -> dict:
+    # 禁止只刷面板：面板只能等于真相
+    return {"panel_only": False, **dashboard()}
